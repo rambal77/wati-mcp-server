@@ -7,6 +7,7 @@ from .whatsapp import (
     get_contact as wa_get_contact,
     add_contact as wa_add_contact,
     get_messages as wa_get_messages,
+    get_messages_in_date_range as wa_get_messages_in_date_range,
     send_message as wa_send_message,
     send_audio as wa_send_audio,
     send_file as wa_send_file,
@@ -136,6 +137,21 @@ def get_messages(
         page_number: Page number, 1-based (default 1)
     """
     return wa_get_messages(target, page_size=page_size, page_number=page_number)
+
+
+@mcp.tool()
+def get_messages_in_date_range(start_date: str, end_date: str) -> Dict[str, Any]:
+    """Fetch all WhatsApp messages across all contacts within a date range.
+
+    Paginates through every contact and their messages, filtering by the given
+    dates. Each result includes contact_phone and contact_name for context.
+    The response also includes a total_count field.
+
+    Args:
+        start_date: Start date in YYYY-MM-DD format (inclusive)
+        end_date:   End date  in YYYY-MM-DD format (inclusive, full day)
+    """
+    return wa_get_messages_in_date_range(start_date, end_date)
 
 
 @mcp.tool()

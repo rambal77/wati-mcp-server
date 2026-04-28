@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Optional, List, Tuple, Dict, Any
 
 from .wati_api import wati_api, Message, Contact
@@ -65,6 +66,21 @@ def get_messages(
     """Get conversation messages for a target (phone number or conversation ID)."""
     messages = wati_api.get_messages(target, page_size=page_size, page_number=page_number)
     return [_message_to_dict(m) for m in messages]
+
+
+def get_messages_in_date_range(
+    start_date: str,
+    end_date: str,
+) -> Dict[str, Any]:
+    """Fetch all messages across all contacts within a date range (YYYY-MM-DD).
+
+    Returns a dict with ``messages`` (list) and ``total_count`` (int).
+    """
+    start = datetime.strptime(start_date, "%Y-%m-%d")
+    # Include the full end day up to 23:59:59
+    end = datetime.strptime(end_date, "%Y-%m-%d").replace(hour=23, minute=59, second=59)
+    messages = wati_api.get_messages_in_date_range(start, end)
+    return {"messages": messages, "total_count": len(messages)}
 
 
 def send_message(target: str, text: str) -> Tuple[bool, str]:

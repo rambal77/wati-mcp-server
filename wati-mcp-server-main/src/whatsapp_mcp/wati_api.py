@@ -292,6 +292,86 @@ class WatiAPI:
         )
         return self._parse_messages(response)
 
+    def get_messages_in_date_range(
+        self,
+        start: datetime,
+        end: datetime,
+        page_size: int = 100,
+    ) -> List[Dict]:
+        """Fetch all messages across all contacts whose timestamp falls in [start, end].
+
+        Because the v3 API has no global date filter, this paginates through every
+        contact and their messages, stopping each contact's pagination once messages
+        are older than ``start``.  Messages are assumed to arrive newest-first.
+
+        Returns a list of dicts, each containing the message fields plus
+        ``contact_phone`` and ``contact_name`` for context.
+        """
+        results: List[Dict] = []
+
+        # Collect all contacts
+        all_contacts: List[Contact] = []
+        page = 1
+        while True:
+            batch = self.get_contacts(page_size=100, page_number=page)
+            if not batch:
+                break
+            all_contacts.extend(batch)
+            if len(batch) < 100:
+                break
+            page += 1
+
+        logger.info("Scanning messages for %d contacts in range %s – %s", len(all_contacts), start, end)
+
+        for contact in all_contacts:
+            target = contact.phone or contact.wa_id or contact.id
+            if not target:
+                continue
+
+            msg_page = 1
+            while True:
+                messages = self.get_messages(target, page_size=page_size, page_number=msg_page)
+                if not messages:
+                    break
+
+                page_had_in_range = False
+                oldest_ts = messages[-1].timestamp if messages else None
+
+                for msg in messages:
+                    # Make timestamps timezone-naive for comparison if needed
+                    ts = msg.timestamp.replace(tzinfo=None) if msg.timestamp.tzinfo else msg.timestamp
+                    s = start.replace(tzinfo=None) if start.tzinfo else start
+                    e = end.replace(tzinfo=None) if end.tzinfo else end
+
+                    if s <= ts <= e:
+                        entry = {
+                            "id": msg.id,
+                            "text": msg.text,
+                            "timestamp": msg.timestamp.isoformat(),
+                            "owner": msg.owner,
+                            "type": msg.type,
+                            "status": msg.status,
+                            "operator_name": msg.operator_name,
+                            "conversation_id": msg.conversation_id,
+                            "contact_phone": contact.phone,
+                            "contact_name": contact.name,
+                        }
+                        results.append(entry)
+                        page_had_in_range = True
+
+                # Stop paginating this contact if oldest message on page is before start
+                if oldest_ts:
+                    ots = oldest_ts.replace(tzinfo=None) if oldest_ts.tzinfo else oldest_ts
+                    s = start.replace(tzinfo=None) if start.tzinfo else start
+                    if ots < s:
+                        break
+
+                if len(messages) < page_size:
+                    break
+                msg_page += 1
+
+        return results
+
     def send_message(self, target: str, text: str) -> Tuple[bool, str]:
         """Send a text message (v3 ``POST /api/ext/v3/conversations/messages/text``)."""
         data = {"target": target, "text": text}

@@ -187,6 +187,58 @@ class TestGetMessages:
         assert msgs == []
 
 
+class TestGetMessagesInDateRange:
+    def test_filters_messages_within_range(self, api: WatiAPI) -> None:
+        contacts_payload = {
+            "contact_list": [
+                {"phone": "111", "name": "Alice", "id": "a1", "wa_id": "111"}
+            ]
+        }
+        messages_payload = {
+            "message_list": [
+                {"id": "m1", "text": "in range",  "created": "2025-05-01T10:00:00", "owner": False},
+                {"id": "m2", "text": "too early", "created": "2025-04-01T10:00:00", "owner": True},
+                {"id": "m3", "text": "too late",  "created": "2026-05-01T10:00:00", "owner": False},
+            ]
+        }
+        from datetime import datetime
+        start = datetime(2025, 4, 25)
+        end   = datetime(2026, 4, 27, 23, 59, 59)
+
+        with patch("requests.get", side_effect=[_ok(contacts_payload), _ok(messages_payload)]):
+            results = api.get_messages_in_date_range(start, end)
+
+        assert len(results) == 1
+        assert results[0]["text"] == "in range"
+        assert results[0]["contact_name"] == "Alice"
+
+    def test_returns_total_count_via_whatsapp_module(self) -> None:
+        from whatsapp_mcp.whatsapp import get_messages_in_date_range
+
+        contacts_payload = {
+            "contact_list": [
+                {"phone": "222", "name": "Bob", "id": "b2", "wa_id": "222"}
+            ]
+        }
+        messages_payload = {
+            "message_list": [
+                {"id": "x1", "text": "hello", "created": "2025-06-15T09:00:00", "owner": False},
+                {"id": "x2", "text": "hi",    "created": "2025-07-20T12:00:00", "owner": True},
+            ]
+        }
+        with patch("requests.get", side_effect=[_ok(contacts_payload), _ok(messages_payload)]):
+            result = get_messages_in_date_range("2025-04-25", "2026-04-27")
+
+        assert result["total_count"] == 2
+        assert len(result["messages"]) == 2
+
+    def test_empty_when_no_contacts(self, api: WatiAPI) -> None:
+        from datetime import datetime
+        with patch("requests.get", return_value=_ok({"contact_list": []})):
+            results = api.get_messages_in_date_range(datetime(2025, 4, 25), datetime(2026, 4, 27))
+        assert results == []
+
+
 class TestSendMessage:
     def test_success_response(self, api: WatiAPI) -> None:
         payload = {"message": {"id": "abc123"}}
